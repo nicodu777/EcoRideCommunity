@@ -1,10 +1,4 @@
-/**
- * Actions réutilisées sur plusieurs pages : réserver une place, publier un trajet.
- *
- * Avant, ce code était copié dans home.tsx, search-results.tsx et
- * dashboard.tsx. Un hook unique évite la duplication : une correction
- * faite ici s'applique partout.
- */
+/** Actions partagées par plusieurs pages : réserver une place, publier un trajet. */
 import { useState } from "react";
 import type { InsertTrip } from "@shared/schema";
 import { apiJson, queryClient } from "@/lib/queryClient";
@@ -18,14 +12,14 @@ export function useTripActions() {
 
   /** Rafraîchit les listes et le solde de crédits affiché. */
   const refresh = async () => {
-    // Toutes les requêtes en cache dont l'URL concerne les trajets ou les réservations
+    // toutes les requêtes en cache sur les trajets, les réservations ou les messages
     await queryClient.invalidateQueries({
       predicate: (query) => /^\/api\/(trips|bookings|chat)/.test(String(query.queryKey[0])),
     });
     await authService.refreshProfile();
   };
 
-  /** US6 : seuls le trajet, le nombre de places et le message sont envoyés. */
+  /** US6 : on n'envoie que le trajet, le nombre de places et le message. */
   const bookTrip = async (tripId: number, seatsBooked: number, message: string): Promise<boolean> => {
     setBookingLoading(true);
     try {

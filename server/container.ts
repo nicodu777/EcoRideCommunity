@@ -1,15 +1,7 @@
 /**
- * ====================================================================
- * Conteneur d'injection de dépendances
- * ====================================================================
- *
- * C'est ici, et seulement ici, qu'on assemble l'application :
- *   base de données -> repositories -> services -> middlewares
- *
- * Chaque classe reçoit ce dont elle a besoin dans son constructeur au lieu
- * de le créer elle-même. Avantage : dans les tests, on construit le même
- * conteneur avec une base de test et un faux vérificateur de token.
- * ====================================================================
+ * Assemblage de l'appli : base de données, repositories, services, middlewares.
+ * Chaque classe reçoit ses dépendances dans son constructeur, du coup les tests
+ * créent le même conteneur avec une base de test et un faux vérificateur de token.
  */
 import type { Database } from "./db/postgres";
 import type { TokenVerifier } from "./security/TokenVerifier";
@@ -49,7 +41,7 @@ export function createContainer(options: ContainerOptions) {
   const { db } = options;
   const transaction = createTransactionRunner(db);
 
-  // Couche accès aux données (SQL)
+  // Repositories (SQL)
   const repositories = {
     users: new UserRepository(db),
     vehicles: new VehicleRepository(db),
@@ -65,7 +57,7 @@ export function createContainer(options: ContainerOptions) {
   const r = repositories;
   const employeeTokens = new EmployeeTokenService(options.jwtSecret);
 
-  // Couche métier
+  // Couche métier (services)
   const services = {
     users: new UserService(r.users),
     vehicles: new VehicleService(r.vehicles),

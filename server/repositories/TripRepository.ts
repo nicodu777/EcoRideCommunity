@@ -1,16 +1,10 @@
-/**
- * TripRepository - Accès aux données des trajets.
- *
- * Les lectures « enrichies » font une jointure SQL :
- *   trips INNER JOIN users (chauffeur) INNER JOIN vehicles
- * pour renvoyer en une seule requête le trajet, son chauffeur et son véhicule.
- */
+/** Requêtes SQL sur les trajets. Les lectures font une jointure trips + users (chauffeur) + vehicles. */
 import { and, eq, gt, gte, ilike, lte, sql, asc, desc, type SQL } from "drizzle-orm";
 import { trips, users, vehicles, bookings, type Trip, type TripWithDriver, type SearchTrip, type PublicStats } from "@shared/schema";
 import { AVERAGE_SPEED_KMH, CO2_SAVED_KG_PER_KM } from "@shared/co2";
 import type { Database, Executor } from "../db/postgres";
 
-/** Colonnes sélectionnées pour construire un TripWithDriver. */
+/** Colonnes pour construire un TripWithDriver. */
 const tripWithDriverColumns = {
   trip: trips,
   driver: {
@@ -34,7 +28,7 @@ type TripRow = {
   vehicle: TripWithDriver["vehicle"];
 };
 
-/** Transforme une ligne SQL en objet métier (règle : écologique = électrique). */
+/** Transforme une ligne SQL en trajet (écologique si la voiture est électrique). */
 function toTripWithDriver(row: TripRow): TripWithDriver {
   return { ...row.trip, driver: row.driver, vehicle: row.vehicle, isEcological: row.vehicle.energy === "electric" };
 }
@@ -55,7 +49,7 @@ export class TripRepository {
     return trip;
   }
 
-  /** Verrouille la ligne du trajet le temps de la transaction (gestion des places). */
+  /** Verrouille le trajet pendant la transaction (pour les places). */
   async findByIdForUpdate(id: number, tx: Executor): Promise<Trip | undefined> {
     const [trip] = await tx.select().from(trips).where(eq(trips.id, id)).for("update");
     return trip;
@@ -66,7 +60,7 @@ export class TripRepository {
     return row ? toTripWithDriver(row) : undefined;
   }
 
-  /** Trajets à venir encore réservables (page d'accueil). */
+  /** Trajets à venir où il reste de la place (accueil). */
   async listUpcoming(limit = 20): Promise<TripWithDriver[]> {
     const rows = await this.selectWithDriver()
       .where(and(eq(trips.status, "pending"), gt(trips.availableSeats, 0), gt(trips.departureTime, new Date())))
@@ -75,13 +69,13 @@ export class TripRepository {
     return rows.map(toTripWithDriver);
   }
 
-  /** Conditions communes à la recherche (US3) et aux filtres (US4), hors date. */
+  /** Conditions communes à la recherche (US3) et aux filtres (US4), sans la date. */
   private searchConditions(params: SearchTrip): SQL[] {
     const conditions: SQL[] = [
       eq(trips.status, "pending"),
-      gt(trips.availableSeats, 0),                 // US3 : seulement les trajets avec au moins une place
+      gt(trips.availableSeats, 0),                 // US3 : seulement s'il reste au moins une place
       gt(trips.departureTime, new Date()),
-      ilike(trips.departure, `%${params.departure}%`),     // valeur passée en paramètre, pas concaténée au SQL
+      ilike(trips.departure, `%${params.departure}%`),     // paramètre, pas de concaténation dans le SQL
       ilike(trips.destination, `%${params.destination}%`),
     ];
     if (params.ecologicalOnly) conditions.push(eq(vehicles.energy, "electric"));
@@ -104,10 +98,7 @@ export class TripRepository {
     return rows.map(toTripWithDriver);
   }
 
-  /**
-   * US3 : si aucun trajet ce jour-là, on cherche la date du trajet
-   * correspondant le plus proche (à partir de la date demandée).
-   */
+  /** US3 : pas de trajet ce jour-là, je cherche la date du trajet le plus proche. */
   async findNearestDate(params: SearchTrip): Promise<string | null> {
     const conditions = this.searchConditions(params);
     if (params.date) conditions.push(sql`${trips.departureTime}::date >= ${params.date}::date`);
@@ -137,7 +128,7 @@ export class TripRepository {
     return trip;
   }
 
-  /** Ajoute ou retire des places (delta négatif à la réservation, positif à l'annulation). */
+  /** Ajoute ou retire des places (négatif à la réservation, positif à l'annulation). */
   async adjustSeats(id: number, delta: number, tx: Executor): Promise<void> {
     await tx
       .update(trips)
@@ -157,9 +148,8 @@ export class TripRepository {
   }
 
   /**
-   * Chiffres affichés sur l'accueil, calculés sur les vraies données :
-   * trajets à venir, utilisateurs inscrits et CO₂ évité par les trajets validés
-   * (même estimation que shared/co2.ts, faite directement en SQL).
+   * Chiffres de l'accueil, calculés sur la base : trajets à venir, inscrits
+   * et CO₂ évité (même calcul que shared/co2.ts, fait en SQL).
    */
   async publicStats(): Promise<PublicStats> {
     const hours = sql`extract(epoch from (${trips.arrivalTime} - ${trips.departureTime})) / 3600`;

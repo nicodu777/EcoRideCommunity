@@ -1,19 +1,10 @@
--- ====================================================================
--- EcoRide - Script de création de la base de données (PostgreSQL 16)
--- ====================================================================
--- Exécuté automatiquement par Docker au premier démarrage du conteneur
--- (docker-entrypoint-initdb.d), ou à la main :
---   psql -U ecoride -d ecoride -f sql/schema.sql
---
--- Ce script correspond exactement à shared/schema.ts (Drizzle ORM).
--- Les tables sont créées dans l'ordre des dépendances (clés étrangères).
--- ====================================================================
+-- EcoRide : création de la base (PostgreSQL 16)
+-- Lancé par Docker au premier démarrage, ou à la main : psql -U ecoride -d ecoride -f sql/schema.sql
+-- Même modèle que shared/schema.ts. Les tables sont créées dans l'ordre des clés étrangères.
 
 BEGIN;
 
--- --------------------------------------------------------------------
 -- Utilisateurs : passagers, chauffeurs (ou les deux) et administrateur
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS users (
     id              SERIAL PRIMARY KEY,
     email           TEXT NOT NULL UNIQUE,
@@ -31,9 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
     created_at      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- --------------------------------------------------------------------
 -- Véhicules : un utilisateur possède 0..n véhicules
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS vehicles (
     id                       SERIAL PRIMARY KEY,
     owner_id                 INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -49,9 +38,7 @@ CREATE TABLE IF NOT EXISTS vehicles (
     created_at               TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- --------------------------------------------------------------------
 -- Trajets : un chauffeur propose 0..n trajets ; un trajet utilise 1 véhicule
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS trips (
     id               SERIAL PRIMARY KEY,
     driver_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -74,12 +61,10 @@ CREATE TABLE IF NOT EXISTS trips (
     CONSTRAINT trips_dates_check  CHECK (arrival_time > departure_time)
 );
 
--- Index pour accélérer la recherche (ville de départ, d'arrivée, date)
+-- index pour la recherche (départ, arrivée, date)
 CREATE INDEX IF NOT EXISTS trips_search_idx ON trips (departure, destination, departure_time);
 
--- --------------------------------------------------------------------
 -- Réservations : un passager réserve 1..n places sur un trajet
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS bookings (
     id            SERIAL PRIMARY KEY,
     trip_id       INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
@@ -93,9 +78,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     created_at    TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- --------------------------------------------------------------------
 -- Employés : comptes créés par l'administrateur (mot de passe haché bcrypt)
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS employees (
     id             SERIAL PRIMARY KEY,
     email          TEXT NOT NULL UNIQUE,
@@ -111,9 +94,7 @@ CREATE TABLE IF NOT EXISTS employees (
     created_at     TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- --------------------------------------------------------------------
 -- Avis des passagers sur les chauffeurs (modérés par un employé)
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS ratings (
     id           SERIAL PRIMARY KEY,
     trip_id      INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
@@ -129,9 +110,7 @@ CREATE TABLE IF NOT EXISTS ratings (
 -- Un seul avis par passager et par trajet
 CREATE UNIQUE INDEX IF NOT EXISTS ratings_one_per_trip ON ratings (trip_id, rater_id);
 
--- --------------------------------------------------------------------
 -- Litiges signalés par les passagers après un trajet
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS trip_issues (
     id                 SERIAL PRIMARY KEY,
     trip_id            INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
@@ -146,9 +125,7 @@ CREATE TABLE IF NOT EXISTS trip_issues (
     resolved_at        TIMESTAMP
 );
 
--- --------------------------------------------------------------------
 -- Crédits gagnés par la plateforme (2 crédits par réservation payée)
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS platform_earnings (
     id          SERIAL PRIMARY KEY,
     trip_id     INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
@@ -157,9 +134,7 @@ CREATE TABLE IF NOT EXISTS platform_earnings (
     date        TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- --------------------------------------------------------------------
 -- Messagerie entre participants d'un trajet
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS chat_messages (
     id          SERIAL PRIMARY KEY,
     trip_id     INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
@@ -169,9 +144,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     created_at  TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- --------------------------------------------------------------------
 -- Notifications (annulation d'un trajet, trajet à valider...)
--- --------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS notifications (
     id          SERIAL PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

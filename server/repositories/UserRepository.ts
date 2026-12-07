@@ -1,17 +1,10 @@
-/**
- * UserRepository - Accès aux données de la table `users`.
- *
- * Couche « accès aux données » : c'est la SEULE classe qui exécute des
- * requêtes SQL sur les utilisateurs. Les services l'utilisent ; les routes
- * ne la connaissent pas. Toutes les requêtes passent par Drizzle, qui les
- * envoie à PostgreSQL sous forme de requêtes préparées.
- */
+/** Requêtes SQL sur la table users (seul endroit qui y touche). */
 import { eq, sql, desc } from "drizzle-orm";
 import { users, type User } from "@shared/schema";
 import type { Database, Executor } from "../db/postgres";
 import { INITIAL_CREDITS } from "../config/rules";
 
-/** Champs qu'un service peut modifier sur un profil (jamais les crédits par ce biais). */
+/** Champs modifiables du profil (pas les crédits). */
 export type UserProfileUpdate = Partial<Pick<User, "firstName" | "lastName" | "phone" | "role">>;
 
 export class UserRepository {
@@ -23,8 +16,8 @@ export class UserRepository {
   }
 
   /**
-   * Lecture avec verrou de ligne (SELECT ... FOR UPDATE) : pendant la
-   * transaction, aucune autre requête ne peut modifier ce solde de crédits.
+   * Lecture avec verrou de ligne (FOR UPDATE) : personne d'autre ne peut toucher
+   * au solde tant que la transaction n'est pas finie.
    */
   async findByIdForUpdate(id: number, tx: Executor): Promise<User | undefined> {
     const [user] = await tx.select().from(users).where(eq(users.id, id)).for("update");
@@ -54,9 +47,8 @@ export class UserRepository {
   }
 
   /**
-   * Ajoute (ou retire si négatif) des crédits de façon atomique :
-   * le calcul « credits + montant » est fait par PostgreSQL lui-même.
-   * La contrainte CHECK (credits >= 0) empêche tout solde négatif.
+   * Ajoute (ou retire si négatif) des crédits. Le calcul est fait par PostgreSQL,
+   * et le CHECK credits >= 0 bloque un solde négatif.
    */
   async addCredits(id: number, amount: number, tx: Executor = this.db): Promise<void> {
     await tx

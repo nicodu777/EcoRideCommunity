@@ -1,21 +1,7 @@
 /**
- * ====================================================================
- * BookingService - Réservations et mouvements de crédits
- * ====================================================================
- *
- * Règles du sujet EcoRide appliquées ici :
- * - US6  : on ne peut réserver que s'il reste des places et si l'on a
- *          assez de crédits ; les crédits sont débités à la réservation ;
- * - US10 : le passager peut annuler (crédits rendus, place libérée) ;
- * - US11 : après l'arrivée, le passager valide le trajet -> le chauffeur
- *          reçoit le prix payé moins 2 crédits gardés par la plateforme ;
- *          s'il signale un problème, un employé tranche (litige).
- *
- * Chaque opération qui touche aux crédits est faite dans une transaction
- * avec des verrous de ligne (SELECT ... FOR UPDATE) : deux passagers qui
- * réservent la dernière place au même instant ne peuvent pas l'obtenir
- * tous les deux (pas de « survente »).
- * ====================================================================
+ * Réservations et crédits (US6, US10, US11, US12).
+ * Tout ce qui touche aux crédits passe par une transaction avec verrou de ligne,
+ * pour que deux passagers ne puissent pas prendre la même dernière place.
  */
 import type { User, Booking, BookingWithTrip, InsertBooking, TripIssue } from "@shared/schema";
 import type { BookingRepository } from "../repositories/BookingRepository";
@@ -45,7 +31,7 @@ export class BookingService {
   /** US6 : participer à un covoiturage. */
   async reserve(passengerId: number, data: InsertBooking): Promise<Booking> {
     return this.transaction(async (tx) => {
-      // 1. On verrouille le trajet et le passager jusqu'à la fin de la transaction
+      // je verrouille le trajet et le passager le temps de la transaction
       const trip = await this.trips.findByIdForUpdate(data.tripId, tx);
       if (!trip) throw AppError.notFound("Trajet introuvable");
       if (trip.status !== "pending" || trip.departureTime <= new Date()) {
@@ -60,13 +46,13 @@ export class BookingService {
       const passenger = await this.users.findByIdForUpdate(passengerId, tx);
       if (!passenger) throw AppError.notFound("Utilisateur introuvable");
 
-      // 2. Le prix est recalculé côté serveur : on ne fait pas confiance au prix envoyé par le navigateur
+      // le prix est recalculé ici, je ne prends pas celui envoyé par le front
       const totalPrice = Number(trip.pricePerSeat) * data.seatsBooked;
       if (Number(passenger.credits) < totalPrice) {
         throw AppError.badRequest(`Crédits insuffisants : ${totalPrice} nécessaires, ${Number(passenger.credits)} disponibles`);
       }
 
-      // 3. Mouvements : débit du passager, places retirées, réservation créée
+      // débit du passager, places en moins, puis création de la réservation
       await this.users.addCredits(passengerId, -totalPrice, tx);
       await this.trips.adjustSeats(trip.id, -data.seatsBooked, tx);
       return this.bookings.create({
@@ -79,7 +65,7 @@ export class BookingService {
     });
   }
 
-  /** Charge une réservation du passager connecté, verrouillée, avec le statut attendu. */
+  /** Récupère la réservation du passager (verrouillée) et vérifie son statut. */
   private async getOwnBooking(tx: Transaction, passengerId: number, bookingId: number, expected: Booking["status"]) {
     const booking = await this.bookings.findByIdForUpdate(bookingId, tx);
     if (!booking || booking.passengerId !== passengerId) throw AppError.notFound("Réservation introuvable");
@@ -100,7 +86,7 @@ export class BookingService {
     });
   }
 
-  /** Paie le chauffeur : prix payé moins la commission de la plateforme. */
+  /** Paie le chauffeur : prix payé moins les 2 crédits de la plateforme. */
   private async payDriver(tx: Transaction, booking: Booking): Promise<void> {
     const trip = await this.trips.findById(booking.tripId, tx);
     if (!trip) throw AppError.notFound("Trajet introuvable");
@@ -118,7 +104,7 @@ export class BookingService {
     });
   }
 
-  /** US11 : le passager signale un problème -> litige traité par un employé (US12). */
+  /** US11 : le passager signale un problème, ça ouvre un litige (traité en US12). */
   async report(passengerId: number, bookingId: number, description: string): Promise<TripIssue> {
     return this.transaction(async (tx) => {
       const booking = await this.getOwnBooking(tx, passengerId, bookingId, "awaiting_validation");
@@ -134,8 +120,7 @@ export class BookingService {
 
   /**
    * US12 : l'employé tranche le litige.
-   * - pay_driver       : le chauffeur est payé comme pour une validation normale ;
-   * - refund_passenger : le passager récupère la totalité de ses crédits.
+   * pay_driver : on paie le chauffeur normalement, refund_passenger : on rembourse tout au passager.
    */
   async resolveIssue(
     employeeId: number,

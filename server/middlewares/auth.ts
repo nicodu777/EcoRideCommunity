@@ -1,14 +1,6 @@
 /**
- * ====================================================================
- * Middlewares d'authentification et d'autorisation
- * ====================================================================
- *
- * Authentification = « qui es-tu ? » -> on vérifie le token.
- * Autorisation     = « as-tu le droit ? » -> on vérifie le rôle / la permission.
- *
- * Règle d'or : l'identité de l'utilisateur vient UNIQUEMENT du token vérifié
- * (req.user), jamais d'un champ envoyé par le client (driverId, x-user-id...).
- * ====================================================================
+ * Middlewares d'auth : requireAuth vérifie qui appelle, requireRole et requireEmployee vérifient les droits.
+ * L'utilisateur vient toujours du token vérifié (req.user), jamais de ce que le client envoie.
  */
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import type { User, PublicEmployee } from "@shared/schema";
@@ -18,7 +10,7 @@ import type { UserRepository } from "../repositories/UserRepository";
 import type { EmployeeRepository } from "../repositories/EmployeeRepository";
 import { AppError } from "../errors/AppError";
 
-// Ajout de nos propriétés au type Request d'Express
+// j'ajoute nos champs au type Request d'Express
 declare global {
   namespace Express {
     interface Request {
@@ -29,7 +21,7 @@ declare global {
   }
 }
 
-/** Extrait le token de l'en-tête « Authorization: Bearer <token> ». */
+/** Récupère le token dans Authorization: Bearer <token>. */
 function readBearerToken(req: Request): string {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) throw AppError.unauthorized();
@@ -44,10 +36,7 @@ export class AuthMiddlewares {
     private readonly employeeTokens: EmployeeTokenService,
   ) {}
 
-  /**
-   * Vérifie seulement le token Firebase (utilisé à l'inscription,
-   * quand le profil EcoRide n'existe pas encore).
-   */
+  /** Vérifie juste le token Firebase (sert à l'inscription, avant que le profil existe). */
   verifyIdentity: RequestHandler = async (req, _res, next) => {
     try {
       const token = readBearerToken(req);
@@ -76,7 +65,7 @@ export class AuthMiddlewares {
     });
   };
 
-  /** Exige un des rôles donnés (à placer APRÈS requireAuth). */
+  /** Vérifie le rôle (à mettre après requireAuth). */
   requireRole(...roles: User["role"][]): RequestHandler {
     return (req: Request, _res: Response, next: NextFunction) => {
       if (!req.user || !roles.includes(req.user.role)) {
@@ -86,7 +75,7 @@ export class AuthMiddlewares {
     };
   }
 
-  /** Exige un employé connecté (JWT valide), avec éventuellement une permission. */
+  /** Vérifie que c'est un employé connecté (JWT), et sa permission si besoin. */
   requireEmployee(permission?: string): RequestHandler {
     return async (req: Request, _res: Response, next: NextFunction) => {
       try {

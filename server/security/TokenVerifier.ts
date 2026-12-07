@@ -1,9 +1,6 @@
 /**
- * Vérification des tokens d'identité des utilisateurs.
- *
- * L'interface `TokenVerifier` permet d'injecter une autre implémentation
- * (un faux vérificateur dans les tests automatisés, par exemple) sans
- * modifier le middleware d'authentification : c'est l'injection de dépendances.
+ * Vérification des tokens Firebase.
+ * TokenVerifier est une interface : dans les tests, je passe un faux vérificateur à la place.
  */
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -18,18 +15,10 @@ export interface TokenVerifier {
 }
 
 /**
- * Implémentation réelle : vérifie un ID token Firebase (JWT signé par Google).
- *
- * `verifyIdToken` contrôle la signature RSA avec les clés publiques de Google,
- * la date d'expiration, l'émetteur et l'audience (notre projet Firebase).
- * Un token falsifié ou expiré est donc rejeté.
- *
- * Le refus des tokens révoqués (compte désactivé, déconnexion forcée)
- * interroge l'API d'administration Firebase : il n'est activé que si un
- * compte de service est configuré (GOOGLE_APPLICATION_CREDENTIALS) ou en
- * mode émulateur. Sans lui, un token reste valable jusqu'à son expiration
- * (1 heure) ; la suspension d'un compte est de toute façon vérifiée en base
- * à chaque requête (middleware requireAuth).
+ * Version réelle : verifyIdToken vérifie la signature de Google, l'expiration et le projet.
+ * checkRevoked (tokens révoqués) a besoin d'un compte de service, donc je ne l'active que
+ * si GOOGLE_APPLICATION_CREDENTIALS est défini ou avec l'émulateur. La suspension
+ * d'un compte est de toute façon vérifiée en base dans requireAuth.
  */
 export class FirebaseTokenVerifier implements TokenVerifier {
   private readonly checkRevoked: boolean;
