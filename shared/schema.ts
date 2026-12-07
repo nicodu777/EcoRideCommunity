@@ -1,19 +1,7 @@
 /**
- * ====================================================================
- * Schéma de la base de données relationnelle (PostgreSQL) - Drizzle ORM
- * ====================================================================
- *
- * Ce fichier est la SOURCE UNIQUE DE VÉRITÉ du modèle de données :
- * - il sert à Drizzle pour générer des requêtes SQL typées et paramétrées
- *   (protection contre les injections SQL) ;
- * - le script `sql/schema.sql` en est la traduction SQL, utilisée par
- *   Docker pour créer la base.
- *
- * Données relationnelles (ici) : utilisateurs, véhicules, trajets,
- * réservations, avis, litiges, crédits gagnés par la plateforme...
- * Données NoSQL (MongoDB, voir server/repositories/PreferenceRepository.ts) :
- * préférences libres des chauffeurs et journal des actions admin.
- * ====================================================================
+ * Modèle de données PostgreSQL avec Drizzle, et validations Zod.
+ * sql/schema.sql est la version SQL du même modèle. Les préférences des chauffeurs
+ * et le journal admin sont dans MongoDB (voir PreferenceRepository).
  */
 
 import {
@@ -22,9 +10,7 @@ import {
 import { relations, sql } from "drizzle-orm";
 import { z } from "zod";
 
-// --------------------------------------------------------------------
 // Valeurs autorisées (réutilisées par les validations Zod et le front)
-// --------------------------------------------------------------------
 export const USER_ROLES = ["passenger", "driver", "both", "admin"] as const;
 export const ENERGY_TYPES = ["electric", "hybrid", "gasoline", "diesel"] as const;
 export const TRIP_STATUSES = ["pending", "started", "completed", "cancelled"] as const;
@@ -38,9 +24,7 @@ export const BOOKING_STATUSES = [
 ] as const;
 export const EMPLOYEE_PERMISSIONS = ["ratings", "trip_issues"] as const;
 
-// --------------------------------------------------------------------
 // Utilisateurs (passagers / chauffeurs / administrateur)
-// --------------------------------------------------------------------
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   email: text("email").notNull().unique(),
@@ -59,9 +43,7 @@ export const users = pgTable("users", {
   check("users_credits_positive", sql`${t.credits} >= 0`), // un solde ne peut jamais être négatif
 ]);
 
-// --------------------------------------------------------------------
 // Véhicules : un chauffeur possède 0..n véhicules
-// --------------------------------------------------------------------
 export const vehicles = pgTable("vehicles", {
   id: serial("id").primaryKey(),
   ownerId: integer("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -78,9 +60,7 @@ export const vehicles = pgTable("vehicles", {
   check("vehicles_seats_check", sql`${t.seats} BETWEEN 1 AND 8`),
 ]);
 
-// --------------------------------------------------------------------
 // Trajets (covoiturages) : un chauffeur propose 0..n trajets avec 1 véhicule
-// --------------------------------------------------------------------
 export const trips = pgTable("trips", {
   id: serial("id").primaryKey(),
   driverId: integer("driver_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -105,9 +85,7 @@ export const trips = pgTable("trips", {
   index("trips_search_idx").on(t.departure, t.destination, t.departureTime), // accélère la recherche
 ]);
 
-// --------------------------------------------------------------------
 // Réservations : un passager réserve 1..n places sur un trajet
-// --------------------------------------------------------------------
 export const bookings = pgTable("bookings", {
   id: serial("id").primaryKey(),
   tripId: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
@@ -122,9 +100,7 @@ export const bookings = pgTable("bookings", {
   check("bookings_status_check", sql`${t.status} IN ('confirmed', 'cancelled', 'awaiting_validation', 'validated', 'disputed', 'refunded')`),
 ]);
 
-// --------------------------------------------------------------------
 // Employés (comptes séparés, créés par l'administrateur)
-// --------------------------------------------------------------------
 export const employees = pgTable("employees", {
   id: serial("id").primaryKey(),
   email: text("email").notNull().unique(),
@@ -140,9 +116,7 @@ export const employees = pgTable("employees", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// --------------------------------------------------------------------
 // Avis : publiés seulement après validation par un employé
-// --------------------------------------------------------------------
 export const ratings = pgTable("ratings", {
   id: serial("id").primaryKey(),
   tripId: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
@@ -159,9 +133,7 @@ export const ratings = pgTable("ratings", {
   uniqueIndex("ratings_one_per_trip").on(t.tripId, t.raterId), // un seul avis par passager et par trajet
 ]);
 
-// --------------------------------------------------------------------
 // Litiges : un passager signale qu'un trajet s'est mal passé
-// --------------------------------------------------------------------
 export const tripIssues = pgTable("trip_issues", {
   id: serial("id").primaryKey(),
   tripId: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
@@ -176,9 +148,7 @@ export const tripIssues = pgTable("trip_issues", {
   resolvedAt: timestamp("resolved_at"),
 });
 
-// --------------------------------------------------------------------
 // Crédits gagnés par la plateforme (2 crédits par réservation payée)
-// --------------------------------------------------------------------
 export const platformEarnings = pgTable("platform_earnings", {
   id: serial("id").primaryKey(),
   tripId: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
@@ -187,9 +157,7 @@ export const platformEarnings = pgTable("platform_earnings", {
   date: timestamp("date").notNull().defaultNow(),
 });
 
-// --------------------------------------------------------------------
 // Messagerie entre participants d'un trajet
-// --------------------------------------------------------------------
 export const chatMessages = pgTable("chat_messages", {
   id: serial("id").primaryKey(),
   tripId: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
@@ -199,9 +167,7 @@ export const chatMessages = pgTable("chat_messages", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// --------------------------------------------------------------------
 // Notifications (ex. : « votre trajet a été annulé par le chauffeur »)
-// --------------------------------------------------------------------
 export const notifications = pgTable("notifications", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -211,9 +177,7 @@ export const notifications = pgTable("notifications", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// ====================================================================
 // Relations Drizzle (utilisées pour les jointures typées)
-// ====================================================================
 export const usersRelations = relations(users, ({ many }) => ({
   vehicles: many(vehicles),
   tripsAsDriver: many(trips),
@@ -236,19 +200,15 @@ export const bookingsRelations = relations(bookings, ({ one }) => ({
   passenger: one(users, { fields: [bookings.passengerId], references: [users.id] }),
 }));
 
-// ====================================================================
-// Schémas de validation Zod des données ENVOYÉES PAR LE CLIENT
-// ====================================================================
-// Principe de sécurité (anti « mass assignment ») : chaque schéma liste
-// explicitement les seuls champs que le client a le droit d'envoyer.
-// Les champs sensibles (id, crédits, rôle admin, statut, driverId...)
-// ne sont JAMAIS lus dans le corps de la requête : ils viennent du token.
+// Validations Zod de ce que le client envoie.
+// Chaque schéma liste les seuls champs autorisés (anti mass assignment) :
+// id, crédits, rôle admin, statut ou driverId ne viennent jamais du body.
 
 export const registerUserSchema = z.object({
   firstName: z.string().trim().min(1).max(50),
   lastName: z.string().trim().min(1).max(50),
   phone: z.string().trim().max(20).optional(),
-  role: z.enum(["passenger", "driver", "both"]), // impossible de s'inscrire « admin »
+  role: z.enum(["passenger", "driver", "both"]), // pas d'inscription en admin
 });
 
 export const updateProfileSchema = registerUserSchema.partial();
@@ -328,16 +288,14 @@ export const employeeLoginSchema = z.object({
   password: z.string().min(1),
 });
 
-// Préférences du chauffeur (stockées en NoSQL car leur structure est libre)
+// préférences du chauffeur (dans MongoDB, leur forme est libre)
 export const driverPreferencesSchema = z.object({
   smoker: z.boolean(),
   animals: z.boolean(),
   custom: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
 });
 
-// ====================================================================
 // Types TypeScript dérivés du schéma
-// ====================================================================
 export type User = typeof users.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
 export type Trip = typeof trips.$inferSelect;

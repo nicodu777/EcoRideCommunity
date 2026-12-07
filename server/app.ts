@@ -1,9 +1,4 @@
-/**
- * Construction de l'application Express (sans démarrer le serveur).
- *
- * Séparer « construire » et « démarrer » permet aux tests automatisés
- * d'envoyer des requêtes HTTP à l'application sans ouvrir de port.
- */
+/** Création de l'appli Express, sans lancer le serveur (les tests l'utilisent directement). */
 import express, { type Express } from "express";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -13,15 +8,12 @@ import { errorHandler } from "./middlewares/errorHandler";
 
 export function createApp(container: Container, options: { production: boolean }): Express {
   const app = express();
-  app.disable("x-powered-by"); // ne pas annoncer la technologie utilisée
-  app.set("trust proxy", 1);   // derrière le proxy de l'hébergeur (Render) : vraie IP du client pour le rate limit
+  app.disable("x-powered-by"); // ne pas afficher qu'on utilise Express
+  app.set("trust proxy", 1);   // derrière le proxy de Render, pour avoir la vraie IP (rate limit)
 
   /**
-   * En-têtes de sécurité HTTP (helmet) :
-   * - Content-Security-Policy : le navigateur n'exécute que les scripts de
-   *   notre domaine et de Google (Firebase) -> limite l'impact d'une faille XSS ;
-   * - X-Content-Type-Options, X-Frame-Options (anti clickjacking), HSTS...
-   * En développement, Vite injecte des scripts inline : la CSP est désactivée.
+   * helmet : en-têtes de sécurité. La CSP n'autorise que nos scripts et ceux de Google (Firebase).
+   * Désactivée en dev parce que Vite injecte des scripts inline.
    */
   app.use(helmet({
     contentSecurityPolicy: options.production ? {
@@ -37,12 +29,10 @@ export function createApp(container: Container, options: { production: boolean }
     } : false,
   }));
 
-  app.use(express.json({ limit: "100kb" })); // un corps de requête énorme est refusé
+  app.use(express.json({ limit: "100kb" })); // refuse les corps de requête trop gros
 
-  // Limite globale anti-abus sur l'API : 1000 requêtes / 15 min / IP.
-  // Assez haut pour une utilisation normale (messagerie lue toutes les 3 s,
-  // plusieurs personnes derrière la même box) ; la connexion employé a sa
-  // propre limite, beaucoup plus stricte (10 tentatives / 15 min).
+  // Limite de 1000 requêtes / 15 min par IP sur l'API (la messagerie relit toutes les 3 s).
+  // La connexion employé a sa propre limite : 10 essais / 15 min.
   app.use("/api", rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: "draft-7", legacyHeaders: false }));
 
   app.use("/api", createApiRouter(container));

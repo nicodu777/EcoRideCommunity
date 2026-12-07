@@ -1,6 +1,4 @@
-/**
- * Routes /api/bookings et /api/ratings - Espace passager.
- */
+/** Routes passager : /api/bookings et /api/ratings. */
 import { Router } from "express";
 import { insertBookingSchema, insertRatingSchema, reportIssueSchema } from "@shared/schema";
 import type { Container } from "../container";
@@ -14,7 +12,7 @@ export function createBookingRoutes({ services, auth }: Container): Router {
     res.json(await services.bookings.listMine(req.user!));
   }));
 
-  /** US6 : seuls tripId, seatsBooked et message sont lus ; le prix est calculé par le serveur. */
+  /** US6 : je ne lis que tripId, seatsBooked et message, le prix est calculé par le serveur. */
   router.post("/bookings", asyncHandler(async (req, res) => {
     const data = insertBookingSchema.parse(req.body);
     res.status(201).json(await services.bookings.reserve(req.user!.id, data));

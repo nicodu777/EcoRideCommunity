@@ -1,19 +1,8 @@
 /**
- * ====================================================================
- * Composants d'accès aux données NoSQL (MongoDB)
- * ====================================================================
- *
- * Collection `driver_preferences` : un document par chauffeur
- *   { userId: 12, smoker: false, animals: true,
- *     custom: ["Pas de musique forte", "Pause toutes les 2h"], updatedAt: ... }
- *
- * Collection `admin_logs` : un document par action de l'administrateur
- *   { action: "suspend_user", adminId: 1, targetId: 12, details: {...}, createdAt: ... }
- *
- * Chaque repository est décrit par une interface : le service dépend de
- * l'interface, pas de MongoDB. Dans les tests, on injecte une version en
- * mémoire ; en production, la version MongoDB.
- * ====================================================================
+ * Accès à MongoDB.
+ * driver_preferences : un document par chauffeur, par ex. { userId: 12, smoker: false, animals: true, custom: ["Pas de musique forte"] }
+ * admin_logs : un document par action de l'admin.
+ * Le service passe par les interfaces, comme ça j'utilise une version en mémoire dans les tests.
  */
 import type { Db, Collection } from "mongodb";
 import type { DriverPreferences } from "@shared/schema";
@@ -46,7 +35,7 @@ export class MongoPreferenceRepository implements PreferenceRepository {
   }
 
   async findByUser(userId: number): Promise<DriverPreferences | null> {
-    // projection : on ne renvoie que les champs utiles (pas l'_id technique)
+    // projection : je ne renvoie que les champs utiles (pas l'_id)
     const doc = await this.collection.findOne({ userId }, { projection: { _id: 0, smoker: 1, animals: 1, custom: 1 } });
     return doc ? { smoker: doc.smoker, animals: doc.animals, custom: doc.custom ?? [] } : null;
   }
@@ -78,7 +67,7 @@ export class MongoAdminLogRepository implements AdminLogRepository {
   }
 }
 
-/** Implémentations en mémoire : utilisées si MongoDB n'est pas configuré et dans les tests. */
+/** Versions en mémoire : pour les tests, ou si MongoDB n'est pas configuré. */
 export class InMemoryPreferenceRepository implements PreferenceRepository {
   private readonly store = new Map<number, DriverPreferences>();
   async findByUser(userId: number) { return this.store.get(userId) ?? null; }

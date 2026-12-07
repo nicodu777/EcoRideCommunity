@@ -1,16 +1,11 @@
 /**
- * Client HTTP de l'application (fetch + React Query).
- *
- * Sécurité : chaque requête vers l'API ajoute automatiquement l'en-tête
- *   Authorization: Bearer <ID token Firebase>
- * Le serveur vérifie la signature de ce token pour savoir QUI appelle.
- * On n'envoie plus jamais l'identifiant de l'utilisateur dans le corps
- * de la requête ou dans un en-tête modifiable comme x-user-id.
+ * Appels à l'API (fetch + React Query).
+ * Chaque requête envoie le token Firebase dans Authorization: Bearer, c'est comme ça que le serveur sait qui appelle.
  */
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 import { auth } from "./firebase";
 
-/** Erreur HTTP lisible : le message renvoyé par l'API est affiché tel quel. */
+/** Erreur HTTP avec le message renvoyé par l'API. */
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
     super(message);
@@ -30,7 +25,7 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
-/** Token Firebase de l'utilisateur connecté (renouvelé automatiquement par le SDK). */
+/** Token Firebase de l'utilisateur connecté (le SDK le renouvelle tout seul). */
 async function authHeaders(): Promise<Record<string, string>> {
   const token = await auth.currentUser?.getIdToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -49,16 +44,13 @@ export async function apiRequest(method: string, url: string, data?: unknown): P
   return res;
 }
 
-/** Variante qui renvoie directement le JSON (null pour une réponse 204). */
+/** Pareil mais renvoie directement le JSON (null si 204). */
 export async function apiJson<T>(method: string, url: string, data?: unknown): Promise<T> {
   const res = await apiRequest(method, url, data);
   return res.status === 204 ? (null as T) : res.json();
 }
 
-/**
- * Requêtes de l'espace employé : elles utilisent le JWT employé stocké en
- * sessionStorage (effacé à la fermeture de l'onglet), pas le token Firebase.
- */
+/** Requêtes de l'espace employé : avec le JWT employé gardé en sessionStorage (effacé à la fermeture de l'onglet). */
 export const EMPLOYEE_TOKEN_KEY = "employee_token";
 
 export async function employeeRequest<T>(method: string, url: string, data?: unknown): Promise<T> {

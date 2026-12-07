@@ -1,15 +1,7 @@
 /**
- * ====================================================================
- * TripService - Logique métier des covoiturages
- * ====================================================================
- *
- * Cycle de vie d'un trajet :
- *   pending ──démarrer──▶ started ──arrivée──▶ completed
- *      └──────annuler──────▶ cancelled (passagers remboursés)
- *
- * À l'arrivée, chaque réservation passe en « awaiting_validation » :
- * le passager confirme ensuite que tout s'est bien passé (BookingService).
- * ====================================================================
+ * Logique des trajets.
+ * Statuts : pending, puis started, puis completed (ou cancelled si le chauffeur annule).
+ * À l'arrivée, les réservations passent en awaiting_validation et le passager valide (voir BookingService).
  */
 import type {
   User, Trip, InsertTrip, SearchTrip, SearchTripsResponse, TripWithDriver, TripDetails, PublicStats,
@@ -59,7 +51,7 @@ export class TripService {
     if (!trip) throw AppError.notFound("Trajet introuvable");
     const [reviews, driverPreferences] = await Promise.all([
       this.ratings.findApprovedForUser(trip.driverId),
-      this.preferences.findByUser(trip.driverId).catch(() => null), // la page reste utilisable si MongoDB est indisponible
+      this.preferences.findByUser(trip.driverId).catch(() => null), // si MongoDB ne répond pas, la page marche quand même
     ]);
     return { ...trip, reviews, driverPreferences };
   }
@@ -80,7 +72,7 @@ export class TripService {
     }
 
     return this.trips.create({
-      driverId: driver.id,              // vient du token, jamais du formulaire
+      driverId: driver.id,              // pris dans le token, pas dans le formulaire
       vehicleId: vehicle.id,
       departure: data.departure,
       destination: data.destination,
@@ -93,7 +85,7 @@ export class TripService {
     });
   }
 
-  /** Vérifie que le trajet existe et appartient bien au chauffeur connecté. */
+  /** Vérifie que le trajet existe et que c'est bien celui du chauffeur connecté. */
   private async getOwnTrip(driver: User, tripId: number): Promise<Trip> {
     const trip = await this.trips.findById(tripId);
     if (!trip || trip.driverId !== driver.id) throw AppError.notFound("Trajet introuvable");
@@ -107,10 +99,7 @@ export class TripService {
     return this.trips.update(trip.id, { status: "started", startedAt: new Date() });
   }
 
-  /**
-   * US11 : arrivée à destination. Les passagers sont invités à valider
-   * le trajet ; le chauffeur ne sera payé qu'après leur validation.
-   */
+  /** US11 : arrivée. Les passagers doivent valider, le chauffeur est payé après. */
   async complete(driver: User, tripId: number): Promise<Trip> {
     const trip = await this.getOwnTrip(driver, tripId);
     if (trip.status !== "started") throw AppError.badRequest("Le trajet doit être démarré avant d'être terminé");
@@ -131,9 +120,8 @@ export class TripService {
   }
 
   /**
-   * US10 : annulation par le chauffeur. Tous les passagers sont remboursés
-   * et prévenus. Tout est fait dans UNE transaction : en cas d'erreur au
-   * milieu, aucun remboursement partiel n'est enregistré.
+   * US10 : annulation par le chauffeur. Tous les passagers sont remboursés et prévenus,
+   * dans une seule transaction (pas de remboursement à moitié en cas d'erreur).
    */
   async cancel(driver: User, tripId: number): Promise<Trip> {
     const trip = await this.getOwnTrip(driver, tripId);

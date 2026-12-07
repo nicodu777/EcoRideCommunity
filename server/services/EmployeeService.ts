@@ -1,16 +1,14 @@
-/**
- * EmployeeService - Comptes employés : création par l'admin et connexion.
- */
+/** Comptes employés : création par l'admin et connexion. */
 import bcrypt from "bcryptjs";
 import type { Employee, PublicEmployee, InsertEmployee } from "@shared/schema";
 import type { EmployeeRepository } from "../repositories/EmployeeRepository";
 import type { EmployeeTokenService } from "../security/EmployeeTokenService";
 import { AppError } from "../errors/AppError";
 
-/** Coût du hachage bcrypt : 2^12 itérations, assez lent pour freiner une attaque par force brute. */
+/** Coût bcrypt 12 : volontairement lent contre la force brute. */
 const BCRYPT_ROUNDS = 12;
 
-/** Hash factice pour que la connexion prenne le même temps, que l'email existe ou non. */
+/** Faux hash pour que la connexion dure pareil, que l'email existe ou non. */
 const DUMMY_HASH = bcrypt.hashSync("ecoride-dummy-password", BCRYPT_ROUNDS);
 
 export function toPublicEmployee(employee: Employee): PublicEmployee {
@@ -24,10 +22,7 @@ export class EmployeeService {
     private readonly tokens: EmployeeTokenService,
   ) {}
 
-  /**
-   * Connexion employé. Le message d'erreur est identique que l'email soit
-   * inconnu ou le mot de passe faux : on ne révèle pas quels comptes existent.
-   */
+  /** Connexion employé. Même message si l'email ou le mot de passe est faux, pour ne pas dire quels comptes existent. */
   async login(email: string, password: string): Promise<{ token: string; employee: PublicEmployee }> {
     const employee = await this.employees.findByEmail(email);
     const passwordOk = await bcrypt.compare(password, employee?.password ?? DUMMY_HASH);
@@ -45,7 +40,7 @@ export class EmployeeService {
     }
     const employee = await this.employees.create({
       ...data,
-      password: await bcrypt.hash(data.password, BCRYPT_ROUNDS), // on stocke le hash, jamais le mot de passe
+      password: await bcrypt.hash(data.password, BCRYPT_ROUNDS), // on garde le hash, jamais le mot de passe
       phone: data.phone ?? null,
       createdBy: adminId,
     });

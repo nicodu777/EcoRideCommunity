@@ -46,7 +46,7 @@ export function BookingConfirmationModal({
   const handleConfirm = () => {
     if (canConfirm) {
       onConfirm();
-      // Reset confirmations
+      // on remet les deux cases à zéro
       setHasConfirmedTerms(false);
       setHasConfirmedCredits(false);
     }

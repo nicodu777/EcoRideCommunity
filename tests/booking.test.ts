@@ -1,11 +1,6 @@
 /**
- * ====================================================================
- * Jeu d'essai : réservation d'un covoiturage et mouvements de crédits
- * ====================================================================
- * Chaque test indique les données en entrée et le résultat attendu.
- * Base : sql/seed.sql (Sophie 20 crédits, Lucas 12 crédits,
- * trajet n°2 Paris -> Lyon de Pierre à 18 crédits, 3 places).
- * ====================================================================
+ * Jeu d'essai : réservation et mouvements de crédits.
+ * Données du seed : Sophie 20 crédits, Lucas 12, trajet n°2 Paris-Lyon de Pierre à 18 crédits (3 places).
  */
 import { describe, test, expect, beforeEach } from "vitest";
 import { eq } from "drizzle-orm";
